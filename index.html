@@ -163,7 +163,7 @@ h1 .tools{display:flex;align-items:center;gap:8px}
 </style>
 </head>
 <body>
-<h1><span class="left">Pool pH<span class="ver">v1.7</span></span>
+<h1><span class="left">Pool pH<span class="ver">v1.8</span></span>
   <span class="tools"><em id="stamp"></em><button class="iconbtn" id="infobtn" aria-label="Sådan gør du">?</button></span></h1>
 
 <div class="grid">
@@ -266,7 +266,7 @@ const K1=Math.pow(10,-6.35), K2=Math.pow(10,-10.33), KW=1e-14;
 const alkFrac=pH=>{const H=Math.pow(10,-pH); const D=H*H+K1*H+K1*K2; return {a:(K1*H+2*K1*K2)/D, extra:KW/H-H};};
 
 const IDS=PRODUCTS.map(p=>p.id);
-const numStr=(v,max)=>typeof v==='string'&&v.length<=12&&/^[\d.,]*$/.test(v)&&parseFloat(v.replace(/\./g,'').replace(',','.'))<=max?v:null;
+const numStr=(v,max,grouped)=>typeof v==='string'&&v.length<=12&&/^[\d.,]*$/.test(v)&&parseFloat(grouped?v.replace(/\D/g,''):v.replace(',','.'))<=max?v:null;
 const posNum=(v,max)=>typeof v==='number'&&isFinite(v)&&v>0&&v<=max?v:null;
 
 let state={product:'hcl', conc:{}, vol:null, ta:null, target:null, cya:null, taDate:null};
@@ -275,7 +275,7 @@ function load(){
   if(!raw||typeof raw!=='object'||Array.isArray(raw)) return;
   if(IDS.includes(raw.product)) state.product=raw.product;
   if(raw.conc&&typeof raw.conc==='object') IDS.forEach(id=>{ const v=posNum(raw.conc[id],100); if(v!==null) state.conc[id]=v; });
-  state.vol=numStr(raw.vol,10000000);
+  state.vol=numStr(raw.vol,10000000,true);
   state.ta=numStr(raw.ta,1000);
   state.target=numStr(raw.target,14);
   if(raw.cya&&typeof raw.cya==='object'&&raw.cya.on===true){
@@ -290,6 +290,7 @@ PRODUCTS.forEach(p=>{ if(state.conc[p.id]==null) state.conc[p.id]=p.conc; });
 const $=id=>document.getElementById(id);
 const num=s=>parseFloat(String(s).replace(',','.'));
 const fmt=(v,d)=>v.toLocaleString('da-DK',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtC=v=>v>0?' '+v.toLocaleString('da-DK',{maximumFractionDigits:1})+' %':'';
 const digits=s=>String(s).replace(/\D/g,'');
 const group=s=>s?Number(s).toLocaleString('da-DK'):'';
 function formatVol(){
@@ -333,15 +334,16 @@ function calc(){
   const V=Number(digits($('vol').value)), TA=num($('ta').value), pt=num($('target').value), pa=num($('ph').value);
   const p=PRODUCTS.find(x=>x.id===state.product), c=num($('conc').value);
   const r=$('result'); r.className='result';
-  const navn=p.name+(p.sub?' ('+p.sub+')':'')+' '+fmt(c,0)+' %';
-  $('what').textContent=p.name+' '+fmt(c,0)+' %';
-  if(!(V>0&&TA>0&&pt>0&&pa>0&&c>0)){ $('num').textContent='–'; $('unit').textContent=''; $('note').textContent=''; $('say').textContent=''; r.classList.add('zero'); return; }
+  const navn=p.name+(p.sub?' ('+p.sub+')':'')+fmtC(c);
+  $('what').textContent=p.name+fmtC(c);
+  if(!(V>0&&TA>0&&pt>0&&pt<=14&&pa>0&&pa<=14&&c>0&&c<=100)){ $('num').textContent='–'; $('unit').textContent=''; $('note').textContent=''; $('say').textContent=''; r.classList.add('zero'); return; }
   if(pa<=pt){ $('num').textContent='0'; $('unit').textContent=''; $('note').textContent='pH er allerede på eller under mål'; $('say').textContent='pH er allerede på eller under målet. Ingen '+navn+' skal tilsættes.'; r.classList.add('zero'); return; }
   const f1=alkFrac(pa), f2=alkFrac(pt);
   const alk1=TA/50000;
   const CT=(alk1-f1.extra)/f1.a;
   const alk2=CT*f2.a+f2.extra;
   const eq=(alk1-alk2)*V;
+  if(!(CT>0&&eq>0&&isFinite(eq))){ $('num').textContent='–'; $('unit').textContent=''; $('note').textContent='Tjek de indtastede værdier'; $('say').textContent='Værdierne kan ikke beregnes. Tjek pH og alkalinitet.'; r.classList.add('zero'); return; }
   let txt,unit,note='';
   if(p.liquid){
     const L=eq/p.eqPerL(c,pt);
@@ -393,7 +395,8 @@ $('sUse').addEventListener('click',()=>{
   $('sheet').classList.remove('show');
 });
 $('sOff').addEventListener('click',()=>{
-  cya.on=false; state.cya=cya; applyCya(); save();
+  if(cya.on&&num(cya.alk)>0) $('ta').value=cya.alk;
+  cya.on=false; state.cya=cya; applyCya(); save(); calc();
   $('sheet').classList.remove('show');
 });
 
@@ -401,7 +404,14 @@ $('chips').addEventListener('click',e=>{
   const el=e.target.closest('.chip'); if(!el) return;
   state.product=el.dataset.id; renderChips(); save(); calc();
 });
-$('conc').addEventListener('input',()=>{ const v=num($('conc').value); if(v>0){state.conc[state.product]=v; save();} calc(); });
+$('chips').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ') return;
+  const el=e.target.closest('.chip'); if(!el) return;
+  e.preventDefault(); e.stopPropagation();
+  state.product=el.dataset.id; renderChips(); save(); calc();
+  const on=$('chips').querySelector('.chip.on'); if(on) on.focus();
+});
+$('conc').addEventListener('input',()=>{ const v=num($('conc').value); if(v>0&&v<=100){state.conc[state.product]=v; save();} calc(); });
 $('vol').addEventListener('input',()=>{ formatVol(); save(); calc(); });
 ['target','ph'].forEach(id=>$(id).addEventListener('input',()=>{save();calc();}));
 $('ta').addEventListener('input',()=>{ stampNow(); renderStamp(); save(); calc(); });

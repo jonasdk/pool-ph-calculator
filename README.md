@@ -1,6 +1,6 @@
 # Pool pH
 
-Version 1.3
+Version 1.8
 
 Læg alle filer i samme mappe på en webserver med HTTPS (fx GitHub Pages).
 Åbn siden i Safari på iPhone → Del → "Føj til hjemmeskærm". Herefter virker appen offline.
@@ -12,6 +12,6 @@ Produktkoncentration kan ændres i appen og huskes.
 
 ## Version
 
-Versionsnummeret staar oeverst i appen og skal matche CACHE-navnet i sw.js.
-Ved hver aendring: ret baade `<span class="ver">` i index.html og `const CACHE` i sw.js.
+Versionsnummeret står øverst i appen og skal matche CACHE-navnet i sw.js.
+Ved hver ændring: ret både `<span class="ver">` i index.html og `const CACHE` i sw.js.
 Ellers henter en installeret app ikke den nye version.
